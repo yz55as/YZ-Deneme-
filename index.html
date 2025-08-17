@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modern Vardiya Takvimi Uygulaması</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0d121c;
+            color: #e2e8f0;
+        }
+
+        .calendar-grid {
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+        }
+
+        .button-hover-effect:hover {
+            transform: scale(1.02);
+            background-color: #374151;
+        }
+
+        /* Modal Scrollbar */
+        .modal-scrollbar::-webkit-scrollbar { width: 8px; }
+        .modal-scrollbar::-webkit-scrollbar-track { background: #1f2937; }
+        .modal-scrollbar::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+        .modal-scrollbar::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+
+        /* Zaman Çubuğu Animasyonları */
+        .time-bar-progress {
+            background: linear-gradient(90deg, #4f46e5, #6366f1, #818cf8);
+            background-size: 300% 100%;
+            animation: shimmer 4s infinite linear;
+            transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        @keyframes shimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
+
+        .time-marker {
+            transition: left 1s cubic-bezier(0.4, 0, 0.2, 1);
+            animation: pulse 2s infinite ease-in-out;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+            50% { transform: translate(-50%, -50%) scale(1.1); opacity: 0.8; }
+        }
+
+        /* Takvim Hücre Tasarımı */
+        .calendar-day-cell {
+            min-height: 3rem;
+            transition: all 0.2s ease;
+        }
+
+        @media (min-width: 640px) {
+            .calendar-day-cell {
+                min-height: 4rem;
+            }
+        }
+
+        .calendar-day-cell:hover {
+            transform: scale(1.05);
+            z-index: 10;
+        }
+
+        /* Vardiya Renkleri */
+        .shift-SABAH { background-color: #1e40af; color: white; }
+        .shift-AKŞAM { background-color: #7c3aed; color: white; }
+        .shift-ARA_1 { background-color: #059669; color: white; }
+        .shift-HT { background-color: #374151; color: #9ca3af; }
+        .shift-YILLIK-İZIN { background-color: #a855f7; color: white; }
+        .shift-YOL-İZIN { background-color: #f59e0b; color: white; }
+        .shift-İDARİ-İZIN { background-color: #ef4444; color: white; }
+        .shift-DOĞUM-İZNİ { background-color: #ec4899; color: white; }
+
+        /* Modal Tablo Stilleri */
+        .modal-table {
+            font-size: 0.75rem;
+            border-collapse: collapse;
+        }
+
+        .modal-table th,
+        .modal-table td {
+            padding: 0.5rem 0.25rem;
+            border: 1px solid #374151;
+            text-align: center;
+        }
+
+        .modal-table th {
+            background-color: #1f2937;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        .modal-table .personnel-name {
+            position: sticky;
+            left: 0;
+            background-color: #1f2937;
+            z-index: 5;
+            text-align: left;
+            padding-left: 0.75rem;
+            min-width: 80px;
+        }
+
+        .modal-table th:first-child {
+            position: sticky;
+            left: 0;
+            z-index: 11;
+        }
+
+        .highlighted-row {
+            background-color: #7c3aed !important;
+            color: white !important;
+            font-weight: bold;
+        }
+
+        .highlighted-row .personnel-name {
+            background-color: #7c3aed !important;
+        }
+    </style>
+</head>
+<body class="flex items-start justify-center min-h-screen bg-slate-950 text-white p-2 sm:p-4">
+
+    <div class="w-full max-w-4xl bg-zinc-900 rounded-lg shadow-xl overflow-hidden border border-zinc-700">
+
+        <!-- Header Section -->
+        <div class="flex flex-col items-center justify-center space-y-3 p-3 sm:p-4 border-b border-zinc-700">
+            <!-- Canlı Tarih ve Saat -->
+            <div class="text-center">
+                <div id="liveDate" class="text-xl sm:text-2xl font-bold tracking-wide text-zinc-300"></div>
+                <div id="liveTime" class="text-sm sm:text-base font-light text-gray-400"></div>
+            </div>
+
+            <!-- Butonlar ve Kullanıcı Seçimi -->
+            <div class="w-full flex flex-col sm:flex-row justify-between items-center gap-2">
+                <div class="flex items-center gap-2 w-full sm:w-auto">
+                    <button id="todayWorkersButton" title="Bugün Çalışanlar" class="w-full sm:w-auto bg-zinc-800 hover:bg-zinc-700 text-white font-semibold p-2 rounded-lg transition-colors button-hover-effect cursor-pointer flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                            <circle cx="9" cy="7" r="4"/>
+                            <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                        </svg>
+                    </button>
+                    <button id="workingHoursButton" title="Kişisel Çalışma Saatleri" class="w-full sm:w-auto bg-zinc-800 hover:bg-zinc-700 text-white font-semibold p-2 rounded-lg transition-colors button-hover-effect cursor-pointer flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"/>
+                            <polyline points="12 6 12 12 16 14"/>
+                        </svg>
+                    </button>
+                    <button id="shiftDetailsButton" title="Vardiya Bilgileri" class="w-full sm:w-auto bg-zinc-800 hover:bg-zinc-700 text-white font-semibold p-2 rounded-lg transition-colors button-hover-effect cursor-pointer flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"/>
+                            <path d="M12 16v-4"/>
+                            <path d="M12 8h.01"/>
+                        </svg>
+                    </button>
+                    <button id="allPersonnelButton" title="Aylık Vardiya Tablosu" class="w-full sm:w-auto bg-zinc-800 hover:bg-zinc-700 text-white font-semibold p-2 rounded-lg transition-colors button-hover-effect cursor-pointer flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M8 2v4"/>
+                            <path d="M16 2v4"/>
+                            <rect width="18" height="18" x="3" y="4" rx="2"/>
+                            <path d="M3 10h18"/>
+                            <path d="M8 14h.01"/>
+                            <path d="M12 14h.01"/>
+                            <path d="M16 14h.01"/>
+                            <path d="M8 18h.01"/>
+                            <path d="M12 18h.01"/>
+                            <path d="M16 18h.01"/>
+                        </svg>
+                    </button>
+                </div>
+                <select id="userSelect" class="w-full sm:w-auto flex-grow bg-zinc-800 border-none text-white py-2 px-3 rounded-lg shadow-sm cursor-pointer transition-colors focus:outline-none focus:ring-1 focus:ring-indigo-500 text-sm">
+                    <option value="placeholder" disabled selected>Kullanıcı seç...</option>
+                </select>
+            </div>
+
+            <!-- Mevcut Vardiya Bilgisi -->
+            <div id="currentShiftInfo" class="text-sm text-gray-400 font-medium h-auto flex flex-col items-center space-y-1"></div>
+
+            <!-- Zaman Çubuğu -->
+            <div id="timeBarContainer" class="w-full h-3 rounded-full overflow-hidden relative bg-gray-800 shadow-inner">
+                <div class="time-bar-progress h-full rounded-full" style="width: 0%;"></div>
+                <div class="time-marker absolute top-1/2 transform -translate-y-1/2 w-4 h-4 bg-purple-400 rounded-full border-2 border-zinc-900 shadow-lg" style="left: 0%;"></div>
+            </div>
+        </div>
+
+        <!-- Takvim Navigasyon -->
+        <div class="flex flex-col items-center p-3 bg-zinc-900 border-b border-zinc-700">
+            <div class="flex items-center justify-between w-full mb-3">
+                <button id="prevButton" class="p-2 rounded-md hover:bg-zinc-800 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m15 18-6-6 6-6"/>
+                    </svg>
+                </button>
+                <h2 id="calendarTitle" class="text-base sm:text-lg font-bold text-white text-center flex-grow px-2"></h2>
+                <button id="nextButton" class="p-2 rounded-md hover:bg-zinc-800 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m9 18 6-6-6-6"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="flex bg-zinc-800 rounded-lg overflow-hidden text-sm">
+                <button id="monthlyViewButton" class="px-3 py-1.5 transition-colors rounded-l-lg border-r border-zinc-700">Aylık</button>
+                <button id="weeklyViewButton" class="px-3 py-1.5 transition-colors rounded-r-lg">Haftalık</button>
+            </div>
+        </div>
+
+        <!-- Takvim Başlıkları -->
+        <div class="grid calendar-grid bg-zinc-900 border-b border-zinc-700 text-gray-400 font-semibold text-center text-xs sm:text-sm">
+            <div class="py-2">Pzt</div>
+            <div class="py-2">Sal</div>
+            <div class="py-2">Çar</div>
+            <div class="py-2">Per</div>
+            <div class="py-2">Cum</div>
+            <div class="py-2">Cmt</div>
+            <div class="py-2">Paz</div>
+        </div>
+
+        <!-- Takvim Günleri -->
+        <div id="calendarDays" class="grid calendar-grid bg-zinc-900 p-1"></div>
+    </div>
+
+    <!-- Modal -->
+    <div id="statisticsModal" class="fixed inset-0 bg-black bg-opacity-80 hidden transition-opacity duration-300 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-zinc-900 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden border border-zinc-700">
+            <div class="flex justify-between items-center border-b border-zinc-700 p-4">
+                <h3 class="text-lg sm:text-xl font-bold text-white" id="modalTitle"></h3>
+                <button id="closeModal" class="text-gray-400 hover:text-white transition-colors p-1 rounded-md hover:bg-zinc-800">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            <div id="statisticsContent" class="p-4 overflow-y-auto max-h-[calc(90vh-80px)] modal-scrollbar"></div>
+        </div>
+    </div>
+
+    <script>
+        // Uygulama Ana Nesnesi
+        const ShiftCalendarApp = {
+            // Konfigürasyon
+            CONFIG: {
+                months: ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'],
+                weekdays: ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'],
+                shiftInfo: {
+                    'SABAH': { abbr: 'SA', colorClass: 'shift-SABAH', time: 'Sabah (08:00 - 16:30)' },
+                    'AKŞAM': { abbr: 'AK', colorClass: 'shift-AKŞAM', time: 'Akşam (15:30 - 00:00)' },
+                    'ARA_1': { abbr: 'AR', colorClass: 'shift-ARA_1', time: 'Ara-1 (11:00 - 19:30)' },
+                    'HT': { colorClass: 'shift-HT', time: 'Hafta Tatili' },
+                    'YILLIK İZIN': { abbr: 'Yİ', colorClass: 'shift-YILLIK-İZIN', time: 'Yıllık İzin' },
+                    'YOL İZIN': { abbr: 'YL', colorClass: 'shift-YOL-İZIN', time: 'Yol İzni' },
+                    'İDARİ İZIN': { abbr: 'İD', colorClass: 'shift-İDARİ-İZIN', time: 'İdari İzin' },
+                    'DOĞUM İZNİ': { abbr: 'DO', colorClass: 'shift-DOĞUM-İZNİ', time: 'Doğum İzni' }
+                },
+                usersData: {
+                    'r_ali': { name: 'R. A.', shifts: { '4': 'SABAH / 08:00 - 16:30', '5': 'SABAH / 08:00 - 16:30', '6': 'HT', '7': 'SABAH / 08:00 - 16:30', '8': 'SABAH / 08:00 - 16:30', '9': 'HT', '10': 'AKŞAM / 15:30 - 00:00', '11': 'AKŞAM / 15:30 - 00:00', '12': 'AKŞAM / 15:30 - 00:00', '13': 'AKŞAM / 15:30 - 00:00', '14': 'HT', '15': 'AKŞAM / 15:30 - 00:00', '16': 'AKŞAM / 15:30 - 00:00', '17': 'HT', '18': 'SABAH / 08:00 - 16:30', '19': 'SABAH / 08:00 - 16:30', '20': 'HT', '21': 'SABAH / 08:00 - 16:30', '22': 'SABAH / 08:00 - 16:30', '23': 'SABAH / 08:00 - 16:30', '24': 'HT', '25': 'YILLIK İZIN', '26': 'YILLIK İZIN', '27': 'YILLIK İZIN', '28': 'YILLIK İZIN', '29': 'YILLIK İZIN', '30': 'HT', '31': 'HT' }},
+                    'ali_y': { name: 'A. Y.', shifts: { '4': 'ARA_1 / 11:00 - 19:30', '5': 'ARA_1 / 11:00 - 19:30', '6': 'ARA_1 / 11:00 - 19:30', '7': 'ARA_1 / 11:00 - 19:30', '8': 'HT', '9': 'HT', '10': 'AKŞAM / 15:30 - 00:00', '11': 'AKŞAM / 15:30 - 00:00', '12': 'AKŞAM / 15:30 - 00:00', '13': 'AKŞAM / 15:30 - 00:00', '14': 'HT', '15': 'AKŞAM / 15:30 - 00:00', '16': 'AKŞAM / 15:30 - 00:00', '17': 'HT', '18': 'SABAH / 08:00 - 16:30', '19': 'SABAH / 08:00 - 16:30', '20': 'SABAH / 08:00 - 16:30', '21': 'SABAH / 08:00 - 16:30', '22': 'SABAH / 08:00 - 16:30', '23': 'ARA_1 / 11:00 - 19:30', '24': 'HT', '25': 'ARA_1 / 11:00 - 19:30', '26': 'AKŞAM / 15:30 - 00:00', '27': 'HT', '28': 'AKŞAM / 15:30 - 00:00', '29': 'AKŞAM / 15:30 - 00:00', '30': 'HT', '31': 'AKŞAM / 15:30 - 00:00' }},
+                    'enis': { name: 'E.', shifts: { '4': 'SABAH / 08:00 - 16:30', '5': 'SABAH / 08:00 - 16:30', '6': 'HT', '7': 'SABAH / 08:00 - 16:30', '8': 'AKŞAM / 15:30 - 00:00', '9': 'AKŞAM / 15:30 - 00:00', '10': 'HT', '11': 'AKŞAM / 15:30 - 00:00', '12': 'AKŞAM / 15:30 - 00:00', '13': 'AKŞAM / 15:30 - 00:00', '14': 'HT', '15': 'AKŞAM / 15:30 - 00:00', '16': 'HT', '17': 'AKŞAM / 15:30 - 00:00', '18': 'SABAH / 08:00 - 16:30', '19': 'SABAH / 08:00 - 16:30', '20': 'HT', '21': 'SABAH / 08:00 - 16:30', '22': 'AKŞAM / 15:30 - 00:00', '23': 'AKŞAM / 15:30 - 00:00', '24': 'HT', '25': 'AKŞAM / 15:30 - 00:00', '26': 'SABAH / 08:00 - 16:30', '27': 'AKŞAM / 15:30 - 00:00', '28': 'ARA_1 / 11:00 - 19:30', '29': 'HT', '30': 'SABAH / 08:00 - 16:30', '31': 'HT' }},
+                    'mehmet': { name: 'M.', shifts: { '4': 'AKŞAM / 15:30 - 00:00', '5': 'AKŞAM / 15:30 - 00:00', '6': 'AKŞAM / 15:30 - 00:00', '7': 'AKŞAM / 15:30 - 00:00', '8': 'HT', '9': 'HT', '10': 'SABAH / 08:00 - 16:30', '11': 'SABAH / 08:00 - 16:30', '12': 'SABAH / 08:00 - 16:30', '13': 'HT', '14': 'AKŞAM / 15:30 - 00:00', '15': 'AKŞAM / 15:30 - 00:00', '16': 'HT', '17': 'AKŞAM / 15:30 - 00:00', '18': 'AKŞAM / 15:30 - 00:00', '19': 'AKŞAM / 15:30 - 00:00', '20': 'AKŞAM / 15:30 - 00:00', '21': 'HT', '22': 'HT', '23': 'SABAH / 08:00 - 16:30', '24': 'SABAH / 08:00 - 16:30', '25': 'YILLIK İZIN', '26': 'YILLIK İZIN', '27': 'YILLIK İZIN', '28': 'YILLIK İZIN', '29': 'YOL İZIN', '30': 'HT', '31': 'HT' }},
+                    'necmiye': { name: 'N.', shifts: { '4': 'İDARİ İZIN', '5': 'HT', '6': 'SABAH / 08:00 - 16:30', '7': 'SABAH / 08:00 - 16:30', '8': 'SABAH / 08:00 - 16:30', '9': 'SABAH / 08:00 - 16:30', '10': 'HT', '11': 'SABAH / 08:00 - 16:30', '12': 'HT', '13': 'SABAH / 08:00 - 16:30', '14': 'SABAH / 08:00 - 16:30', '15': 'SABAH / 08:00 - 16:30', '16': 'SABAH / 08:00 - 16:30', '17': 'HT', '18': 'HT', '19': 'SABAH / 08:00 - 16:30', '20': 'HT', '21': 'SABAH / 08:00 - 16:30', '22': 'SABAH / 08:00 - 16:30', '23': 'SABAH / 08:00 - 16:30', '24': 'HT', '25': 'SABAH / 08:00 - 16:30', '26': 'SABAH / 08:00 - 16:30', '27': 'SABAH / 08:00 - 16:30', '28': 'HT', '29': 'SABAH / 08:00 - 16:30', '30': 'HT', '31': 'SABAH / 08:00 - 16:30' }},
+                    'cagdas': { name: 'Ç.', shifts: { '4': 'SABAH / 08:00 - 16:30', '5': 'SABAH / 08:00 - 16:30', '6': 'AKŞAM / 15:30 - 00:00', '7': 'AKŞAM / 15:30 - 00:00', '8': 'HT', '9': 'HT', '10': 'SABAH / 08:00 - 16:30', '11': 'SABAH / 08:00 - 16:30', '12': 'SABAH / 08:00 - 16:30', '13': 'SABAH / 08:00 - 16:30', '14': 'HT', '15': 'HT', '16': 'HT', '17': 'AKŠAM / 15:30 - 00:00', '18': 'AKŞAM / 15:30 - 00:00', '19': 'HT', '20': 'AKŞAM / 15:30 - 00:00', '21': 'SABAH / 08:00 - 16:30', '22': 'AKŞAM / 15:30 - 00:00', '23': 'AKŞAM / 15:30 - 00:00', '24': 'HT', '25': 'SABAH / 08:00 - 16:30', '26': 'SABAH / 08:00 - 16:30', '27': 'SABAH / 08:00 - 16:30', '28': 'SABAH / 08:00 - 16:30', '29': 'SABAH / 08:00 - 16:30', '30': 'HT', '31': 'HT' }},
+                    'sercan': { name: 'S.', shifts: { '4': 'SABAH / 08:00 - 16:30', '5': 'SABAH / 08:00 - 16:30', '6': 'SABAH / 08:00 - 16:30', '7': 'SABAH / 08:00 - 16:30', '8': 'HT', '9': 'HT', '10': 'HT', '11': 'HT', '12': 'SABAH / 08:00 - 16:30', '13': 'SABAH / 08:00 - 16:30', '14': 'SABAH / 08:00 - 16:30', '15': 'SABAH / 08:00 - 16:30', '16': 'HT', '17': 'HT', '18': 'SABAH / 08:00 - 16:30', '19': 'SABAH / 08:00 - 16:30', '20': 'SABAH / 08:00 - 16:30', '21': 'SABAH / 08:00 - 16:30', '22': 'SABAH / 08:00 - 16:30', '23': 'HT', '24': 'HT', '25': 'SABAH / 08:00 - 16:30', '26': 'SABAH / 08:00 - 16:30', '27': 'SABAH / 08:00 - 16:30', '28': 'SABAH / 08:00 - 16:30', '29': 'SABAH / 08:00 - 16:30', '30': 'HT', '31': 'HT' }},
+                    'ugur': { name: 'U.', shifts: { '4': 'YILLIK İZIN', '5': 'YILLIK İZIN', '6': 'YILLIK İZIN', '7': 'YILLIK İZIN', '8': 'YOL İZIN', '9': 'HT', '10': 'HT', '11': 'SABAH / 08:00 - 16:30', '12': 'SABAH / 08:00 - 16:30', '13': 'SABAH / 08:00 - 16:30', '14': 'SABAH / 08:00 - 16:30', '15': 'SABAH / 08:00 - 16:30', '16': 'ARA_1 / 11:00 - 19:30', '17': 'HT', '18': 'SABAH / 08:00 - 16:30', '19': 'SABAH / 08:00 - 16:30', '20': 'SABAH / 08:00 - 16:30', '21': 'SABAH / 08:00 - 16:30', '22': 'SABAH / 08:00 - 16:30', '23': 'HT', '24': 'HT', '25': 'SABAH / 08:00 - 16:30', '26': 'SABAH / 08:00 - 16:30', '27': 'SABAH / 08:00 - 16:30', '28': 'SABAH / 08:00 - 16:30', '29': 'AKŞAM / 15:30 - 00:00', '30': 'AKŞAM / 15:30 - 00:00', '31': 'ARA_1 / 11:00 - 19:30' }}
+                }
+            },
+
+            // Durum Değişkenleri
+            state: {
+                currentDate: new Date(),
+                viewMode: 'monthly',
+                selectedUser: 'placeholder',
+                timeBarInterval: null,
+            },
+
+            // DOM Elemanları
+            DOM: {},
+
+            // Başlatma
+            init() {
+                this.state.currentDate.setFullYear(2025);
+                this.state.currentDate.setMonth(7); // Ağustos
+
+                this.cacheDOMElements();
+                this.populateUserSelect();
+                this.bindEvents();
+                this.render();
+                this.startLiveDateTime();
+            },
+
+            // DOM Elemanlarını Önbelleğe Al
+            cacheDOMElements() {
+                this.DOM.calendarDays = document.getElementById('calendarDays');
+                this.DOM.calendarTitle = document.getElementById('calendarTitle');
+                this.DOM.liveDate = document.getElementById('liveDate');
+                this.DOM.liveTime = document.getElementById('liveTime');
+                this.DOM.userSelect = document.getElementById('userSelect');
+                this.DOM.todayWorkersButton = document.getElementById('todayWorkersButton');
+                this.DOM.workingHoursButton = document.getElementById('workingHoursButton');
+                this.DOM.shiftDetailsButton = document.getElementById('shiftDetailsButton');
+                this.DOM.allPersonnelButton = document.getElementById('allPersonnelButton');
+                this.DOM.statisticsModal = document.getElementById('statisticsModal');
+                this.DOM.closeModalButton = document.getElementById('closeModal');
+                this.DOM.statisticsContent = document.getElementById('statisticsContent');
+                this.DOM.modalTitle = document.getElementById('modalTitle');
+                this.DOM.currentShiftInfo = document.getElementById('currentShiftInfo');
+                this.DOM.timeBarContainer = document.getElementById('timeBarContainer');
+                this.DOM.prevButton = document.getElementById('prevButton');
+                this.DOM.nextButton = document.getElementById('nextButton');
+                this.DOM.monthlyViewButton = document.getElementById('monthlyViewButton');
+                this.DOM.weeklyViewButton = document.getElementById('weeklyViewButton');
+            },
+
+            // Olay Dinleyicilerini Bağla
+            bindEvents() {
+                this.DOM.userSelect.addEventListener('change', e => {
+                    this.state.selectedUser = e.target.value;
+                    this.render();
+                });
+
+                this.DOM.prevButton.addEventListener('click', () => this.navigate('prev'));
+                this.DOM.nextButton.addEventListener('click', () => this.navigate('next'));
+
+                this.DOM.monthlyViewButton.addEventListener('click', () => this.setViewMode('monthly'));
+                this.DOM.weeklyViewButton.addEventListener('click', () => this.setViewMode('weekly'));
+
+                this.DOM.todayWorkersButton.addEventListener('click', () => this.showWorkersForDay(new Date()));
+                this.DOM.workingHoursButton.addEventListener('click', () => this.showWorkingHoursModal());
+                this.DOM.shiftDetailsButton.addEventListener('click', () => this.showShiftDetailsModal());
+                this.DOM.allPersonnelButton.addEventListener('click', () => this.showAllPersonnelShifts());
+
+                this.DOM.closeModalButton.addEventListener('click', () => this.toggleModal(false));
+                this.DOM.statisticsModal.addEventListener('click', e => {
+                    if (e.target === this.DOM.statisticsModal) {
+                        this.toggleModal(false);
+                    }
+                });
+
+                this.DOM.calendarDays.addEventListener('click', e => {
+                    const dayCell = e.target.closest('[data-day]');
+                    if (dayCell && this.state.selectedUser !== 'placeholder') {
+                        const day = parseInt(dayCell.dataset.day);
+                        const date = new Date(this.state.currentDate.getFullYear(), this.state.currentDate.getMonth(), day);
+                        this.showWorkersForDay(date);
+                    }
+                });
+            },
+
+            // Ana Render Fonksiyonu
+            render() {
+                this.updateCalendarView();
+                this.updateShiftTimeBar();
+                this.updateViewButtons();
+            },
+
+            // Canlı Tarih ve Saat
+            startLiveDateTime() {
+                const updateDateTime = () => {
+                    const now = new Date();
+                    this.DOM.liveDate.textContent = now.toLocaleDateString('tr-TR', {
+                        weekday: 'long',
+                        year: 'numeric',
+                        month: 'long',
+                        day: 'numeric'
+                    });
+                    this.DOM.liveTime.textContent = now.toLocaleTimeString('tr-TR', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit'
+                    });
+                };
+
+                updateDateTime();
+                setInterval(updateDateTime, 1000);
+            },
+
+            // Takvim Görünümünü Güncelle
+            updateCalendarView() {
+                this.DOM.calendarDays.innerHTML = '';
+                const { year, month } = { year: this.state.currentDate.getFullYear(), month: this.state.currentDate.getMonth() };
+
+                if (this.state.selectedUser === 'placeholder') {
+                    this.DOM.calendarTitle.textContent = 'Lütfen bir kullanıcı seçin';
+                    return;
+                }
+
+                const selectedUserName = this.CONFIG.usersData[this.state.selectedUser].name;
+
+                if (this.state.viewMode === 'monthly') {
+                    this.DOM.calendarTitle.innerHTML = `${selectedUserName} / <span class="text-indigo-400">${this.CONFIG.months[month]} ${year}</span>`;
+                    const firstDayOfMonth = new Date(year, month, 1).getDay();
+                    const startDayIndex = (firstDayOfMonth === 0) ? 6 : firstDayOfMonth - 1;
+                    const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+                    for (let i = 0; i < startDayIndex; i++) {
+                        this.DOM.calendarDays.appendChild(document.createElement('div'));
+                    }
+                    for (let i = 1; i <= daysInMonth; i++) {
+                        const date = new Date(year, month, i);
+                        this.DOM.calendarDays.appendChild(this.createDayCell(date));
+                    }
+                } else {
+                    const startOfWeek = new Date(this.state.currentDate);
+                    startOfWeek.setDate(this.state.currentDate.getDate() - (this.state.currentDate.getDay() === 0 ? 6 : this.state.currentDate.getDay() - 1));
+
+                    const startTitle = startOfWeek.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' });
+                    const endOfWeek = new Date(startOfWeek);
+                    endOfWeek.setDate(startOfWeek.getDate() + 6);
+                    const endTitle = endOfWeek.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', year: 'numeric' });
+
+                    this.DOM.calendarTitle.innerHTML = `${selectedUserName} / <span class="text-indigo-400">${startTitle} - ${endTitle}</span>`;
+
+                    for (let i = 0; i < 7; i++) {
+                        const date = new Date(startOfWeek);
+                        date.setDate(startOfWeek.getDate() + i);
+                        this.DOM.calendarDays.appendChild(this.createDayCell(date));
+                    }
+                }
+            },
+
+            // Gün Hücresi Oluştur
+            createDayCell(date) {
+                const day = date.getDate();
+                const currentMonth = this.state.currentDate.getMonth();
+                const currentYear = this.state.currentDate.getFullYear();
+
+                let shiftData = '';
+                if (date.getMonth() === currentMonth && date.getFullYear() === currentYear) {
+                    shiftData = this.CONFIG.usersData[this.state.selectedUser].shifts[day] || '';
+                }
+
+                const shiftType = shiftData.split('/')[0].trim();
+                const shiftInfo = this.CONFIG.shiftInfo[shiftType];
+
+                const cell = document.createElement('div');
+                cell.className = `calendar-day-cell flex flex-col justify-center items-center transition-all duration-300 rounded-md m-0.5 cursor-pointer text-center`;
+                cell.dataset.day = day;
+
+                const colorClass = shiftInfo ? shiftInfo.colorClass : 'bg-zinc-800 text-white';
+                cell.classList.add(...colorClass.split(' '));
+
+                const today = new Date();
+                if (date.toDateString() === today.toDateString()) {
+                    cell.classList.add('ring-2', 'ring-indigo-500', 'ring-offset-1', 'ring-offset-zinc-900');
+                }
+
+                const abbr = shiftInfo ? shiftInfo.abbr : '';
+
+                cell.innerHTML = `
+                    <div class="flex flex-col h-full items-center justify-center overflow-hidden p-1">
+                        <span class="text-xs sm:text-sm font-bold">${day}</span>
+                        ${abbr ? `<span class="text-[10px] sm:text-xs font-medium mt-0.5">${abbr}</span>` : ''}
+                    </div>`;
+                return cell;
+            },
+
+            // Navigasyon
+            navigate(direction) {
+                const offset = direction === 'next' ? 1 : -1;
+                if (this.state.viewMode === 'monthly') {
+                    this.state.currentDate.setMonth(this.state.currentDate.getMonth() + offset);
+                } else {
+                    this.state.currentDate.setDate(this.state.currentDate.getDate() + (offset * 7));
+                }
+                this.render();
+            },
+
+            // Görünüm Modu Ayarla
+            setViewMode(mode) {
+                this.state.viewMode = mode;
+                this.render();
+            },
+
+            // Görünüm Butonlarını Güncelle
+            updateViewButtons() {
+                const isMonthly = this.state.viewMode === 'monthly';
+                this.DOM.monthlyViewButton.classList.toggle('bg-zinc-700', isMonthly);
+                this.DOM.monthlyViewButton.classList.toggle('text-white', isMonthly);
+                this.DOM.monthlyViewButton.classList.toggle('text-zinc-400', !isMonthly);
+                this.DOM.weeklyViewButton.classList.toggle('bg-zinc-700', !isMonthly);
+                this.DOM.weeklyViewButton.classList.toggle('text-white', !isMonthly);
+                this.DOM.weeklyViewButton.classList.toggle('text-zinc-400', isMonthly);
+            },
+
+            // Zaman Çubuğunu Güncelle
+            updateShiftTimeBar() {
+                if (this.state.timeBarInterval) clearInterval(this.state.timeBarInterval);
+
+                const resetUI = () => {
+                    this.DOM.currentShiftInfo.innerHTML = '';
+                    this.DOM.timeBarContainer.style.display = 'none';
+                };
+
+                if (this.state.selectedUser === 'placeholder') return resetUI();
+
+                const now = new Date();
+                const todayShiftData = this.CONFIG.usersData[this.state.selectedUser]?.shifts[now.getDate()] || '';
+
+                if (!todayShiftData || !todayShiftData.includes('/')) {
+                    this.DOM.currentShiftInfo.innerHTML = `<p class="font-bold text-white text-base text-center">Bugün: <span class="text-indigo-400">${todayShiftData || 'Vardiya Yok'}</span></p>`;
+                    this.DOM.timeBarContainer.style.display = 'none';
+                    return;
+                }
+
+                this.DOM.timeBarContainer.style.display = 'block';
+                const [shiftName, shiftTime] = todayShiftData.split('/').map(s => s.trim());
+                const [startStr, endStr] = shiftTime.split(' - ');
+                const [startHour, startMinute] = startStr.split(':').map(Number);
+                let [endHour, endMinute] = endStr.split(':').map(Number);
+
+                const shiftStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), startHour, startMinute);
+                let shiftEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), endHour, endMinute);
+
+                if (shiftEnd.getTime() < shiftStart.getTime()) {
+                    shiftEnd.setDate(shiftEnd.getDate() + 1);
+                }
+
+                const updateBar = () => {
+                    const currentTime = new Date();
+                    const elapsedMs = currentTime - shiftStart;
+                    const totalMs = shiftEnd - shiftStart;
+                    let progress = Math.max(0, Math.min(100, (elapsedMs / totalMs) * 100));
+
+                    let statusText = '';
+                    if (currentTime < shiftStart) {
+                        const diff = shiftStart - currentTime;
+                        statusText = `Başlamasına: ${Math.floor(diff / 36e5)}s ${Math.floor((diff % 36e5) / 6e4)}d`;
+                        progress = 0;
+                    } else if (currentTime > shiftEnd) {
+                        statusText = 'Vardiya tamamlandı.';
+                        progress = 100;
+                    } else {
+                        const diff = shiftEnd - currentTime;
+                        statusText = `Bitmesine: ${Math.floor(diff / 36e5)}s ${Math.floor((diff % 36e5) / 6e4)}d`;
+                    }
+
+                    const progressBar = this.DOM.timeBarContainer.querySelector('.time-bar-progress');
+                    const timeMarker = this.DOM.timeBarContainer.querySelector('.time-marker');
+
+                    if (progressBar) progressBar.style.width = `${progress}%`;
+                    if (timeMarker) timeMarker.style.left = `${progress}%`;
+
+                    this.DOM.currentShiftInfo.innerHTML = `
+                        <p class="font-bold text-white text-base text-center">
+                            Bugün: <span class="text-indigo-400">${shiftName}</span>
+                            <span class="text-gray-300 ml-2">(${shiftTime})</span>
+                        </p>
+                        <p class="text-xs text-gray-500">${statusText}</p>
+                    `;
+                };
+
+                updateBar();
+                this.state.timeBarInterval = setInterval(updateBar, 60000);
+            },
+
+            // Modal Göster/Gizle
+            toggleModal(show) {
+                if (show) {
+                    this.DOM.statisticsModal.classList.remove('hidden');
+                    setTimeout(() => {
+                        this.DOM.statisticsModal.classList.remove('opacity-0');
+                        this.DOM.statisticsModal.querySelector('div').classList.remove('scale-95');
+                    }, 10);
+                } else {
+                    this.DOM.statisticsModal.classList.add('opacity-0');
+                    this.DOM.statisticsModal.querySelector('div').classList.add('scale-95');
+                    setTimeout(() => { this.DOM.statisticsModal.classList.add('hidden'); }, 300);
+                }
+            },
+
+            // Günlük Çalışanları Göster
+            showWorkersForDay(date) {
+                const day = date.getDate();
+                const month = date.getMonth();
+                const year = date.getFullYear();
+                this.DOM.modalTitle.textContent = `${day} ${this.CONFIG.months[month]} ${year} - Çalışanlar`;
+
+                const shiftGroups = {};
+                Object.keys(this.CONFIG.usersData).forEach(userId => {
+                    const user = this.CONFIG.usersData[userId];
+                    const shiftData = user.shifts[day];
+
+                    if (shiftData) {
+                        const [shiftType, shiftTime] = shiftData.split('/').map(s => s.trim());
+                        const displayShift = shiftTime ? `${shiftType} (${shiftTime})` : shiftType;
+
+                        if (!shiftGroups[displayShift]) {
+                            shiftGroups[displayShift] = [];
+                        }
+                        shiftGroups[displayShift].push(user.name);
+                    }
+                });
+
+                let contentHtml = '';
+                if (Object.keys(shiftGroups).length === 0) {
+                    contentHtml = `<p class="text-center text-gray-400 p-4">Bu tarihte çalışan bulunamadı veya vardiya bilgisi yok.</p>`;
+                } else {
+                    contentHtml = '<div class="space-y-3">';
+                    for (const shift in shiftGroups) {
+                        const shiftAbbr = shift.split(' ')[0];
+                        const shiftInfo = this.CONFIG.shiftInfo[shiftAbbr] || {};
+                        const itemColorClasses = shiftInfo.colorClass || 'bg-zinc-700 text-white';
+
+                        contentHtml += `
+                            <div class="p-3 rounded-lg ${itemColorClasses}">
+                                <h4 class="font-bold text-sm mb-2">${shift}</h4>
+                                <div class="flex flex-wrap gap-2">
+                                    ${shiftGroups[shift].map(name => `<span class="bg-black bg-opacity-20 px-2 py-1 rounded text-xs">${name}</span>`).join('')}
+                                </div>
+                            </div>`;
+                    }
+                    contentHtml += '</div>';
+                }
+                this.DOM.statisticsContent.innerHTML = contentHtml;
+                this.toggleModal(true);
+            },
+
+            // Çalışma Saatleri Modal
+            showWorkingHoursModal() {
+                if (this.state.selectedUser === 'placeholder') {
+                    this.DOM.modalTitle.textContent = 'Hata';
+                    this.DOM.statisticsContent.innerHTML = `<p class="text-center text-red-400">Lütfen çalışma saatlerini görmek için bir kullanıcı seçin.</p>`;
+                    this.toggleModal(true);
+                    return;
+                }
+
+                const userShifts = this.CONFIG.usersData[this.state.selectedUser].shifts;
+                const selectedUserName = this.CONFIG.usersData[this.state.selectedUser].name;
+                const currentYear = this.state.currentDate.getFullYear();
+                const currentMonth = this.state.currentDate.getMonth();
+
+                let startDate, endDate;
+                let titlePeriod = '';
+
+                if (this.state.viewMode === 'monthly') {
+                    startDate = new Date(currentYear, currentMonth, 1);
+                    endDate = new Date(currentYear, currentMonth + 1, 0);
+                    titlePeriod = `${this.CONFIG.months[currentMonth]} ${currentYear} Ayı`;
+                } else {
+                    startDate = new Date(this.state.currentDate);
+                    startDate.setDate(this.state.currentDate.getDate() - (this.state.currentDate.getDay() === 0 ? 6 : this.state.currentDate.getDay() - 1));
+                    endDate = new Date(startDate);
+                    endDate.setDate(startDate.getDate() + 6);
+                    titlePeriod = `${startDate.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' })} - ${endDate.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', year: 'numeric' })} Haftası`;
+                }
+
+                this.DOM.modalTitle.textContent = `${selectedUserName} - ${titlePeriod} Çalışma Saatleri`;
+
+                let totalWorkingHours = 0;
+                const shiftTypeHours = {};
+                const shiftCounts = {};
+
+                for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
+                    const day = d.getDate();
+                    if (d.getMonth() === currentMonth || this.state.viewMode === 'weekly') {
+                        const shiftData = userShifts[day];
+
+                        if (shiftData && shiftData.includes('/')) {
+                            const [shiftType, shiftTime] = shiftData.split('/').map(s => s.trim());
+
+                            if (!['HT', 'YILLIK İZIN', 'YOL İZIN', 'İDARİ İZIN', 'DOĞUM İZNİ'].includes(shiftType)) {
+                                const [startStr, endStr] = shiftTime.split(' - ');
+                                const [startHour, startMinute] = startStr.split(':').map(Number);
+                                let [endHour, endMinute] = endStr.split(':').map(Number);
+
+                                let durationMinutes = 0;
+                                if (endHour < startHour || (endHour === startHour && endMinute < startMinute)) {
+                                    durationMinutes = (24 * 60 - (startHour * 60 + startMinute)) + (endHour * 60 + endMinute);
+                                } else {
+                                    durationMinutes = (endHour * 60 + endMinute) - (startHour * 60 + startMinute);
+                                }
+
+                                totalWorkingHours += durationMinutes;
+                                shiftTypeHours[shiftType] = (shiftTypeHours[shiftType] || 0) + durationMinutes;
+                                shiftCounts[shiftType] = (shiftCounts[shiftType] || 0) + 1;
+                            } else {
+                                shiftCounts[shiftType] = (shiftCounts[shiftType] || 0) + 1;
+                            }
+                        }
+                    }
+                }
+
+                let contentHtml = `
+                    <div class="space-y-4">
+                        <div class="p-4 bg-gradient-to-r from-green-600 to-blue-600 rounded-lg text-white">
+                            <h4 class="font-semibold text-lg mb-2">Toplam Çalışma Süresi</h4>
+                            <p class="text-2xl font-bold">${Math.floor(totalWorkingHours / 60)} saat ${totalWorkingHours % 60} dakika</p>
+                        </div>
+
+                        <div class="p-4 bg-zinc-800 rounded-lg">
+                            <h4 class="font-bold text-base mb-3 text-gray-300">Vardiya Dağılımı</h4>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">`;
+
+                if (Object.keys(shiftCounts).length === 0) {
+                    contentHtml += `<p class="text-center text-gray-400 col-span-full">Bu dönem için vardiya bilgisi bulunamadı.</p>`;
+                } else {
+                    Object.keys(shiftCounts).forEach(shiftType => {
+                        const hours = Math.floor((shiftTypeHours[shiftType] || 0) / 60);
+                        const minutes = (shiftTypeHours[shiftType] || 0) % 60;
+                        const shiftInfo = this.CONFIG.shiftInfo[shiftType];
+                        const itemColorClasses = shiftInfo ? shiftInfo.colorClass : 'bg-zinc-700 text-white';
+
+                        contentHtml += `
+                            <div class="p-3 rounded-lg ${itemColorClasses} flex flex-col">
+                                <span class="font-medium text-sm">${shiftType}</span>
+                                <span class="text-xs opacity-90">${shiftCounts[shiftType]} gün</span>
+                                ${shiftTypeHours[shiftType] !== undefined ? `<span class="font-bold text-sm">${hours}s ${minutes}d</span>` : ''}
+                            </div>`;
+                    });
+                }
+
+                contentHtml += `</div></div></div>`;
+
+                this.DOM.statisticsContent.innerHTML = contentHtml;
+                this.toggleModal(true);
+            },
+
+            // Vardiya Detayları Modal
+            showShiftDetailsModal() {
+                this.DOM.modalTitle.textContent = 'Vardiya Bilgileri';
+
+                const shiftDetailsHtml = `
+                    <div class="space-y-4">
+                        <div class="p-4 bg-gradient-to-r from-indigo-600 to-purple-600 rounded-lg text-white">
+                            <h4 class="font-bold text-lg mb-3 flex items-center">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="mr-2" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="12" cy="12" r="10"/>
+                                    <polyline points="12 6 12 12 16 14"/>
+                                </svg>
+                                Vardiya Saatleri
+                            </h4>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+                                <div class="bg-white bg-opacity-20 p-3 rounded">
+                                    <div class="font-semibold">Sabah Vardiyası</div>
+                                    <div>08:00 - 16:30</div>
+                                </div>
+                                <div class="bg-white bg-opacity-20 p-3 rounded">
+                                    <div class="font-semibold">Akşam Vardiyası</div>
+                                    <div>15:30 - 00:00</div>
+                                </div>
+                                <div class="bg-white bg-opacity-20 p-3 rounded">
+                                    <div class="font-semibold">Ara-1 Vardiyası</div>
+                                    <div>11:00 - 19:30</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="p-4 bg-zinc-800 rounded-lg">
+                            <h4 class="font-bold text-base mb-3 text-white flex items-center">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="mr-2" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="12" cy="12" r="10"/>
+                                    <path d="M12 16v-4"/>
+                                    <path d="M12 8h.01"/>
+                                </svg>
+                                Vardiya Açıklamaları
+                            </h4>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">`;
+
+                Object.keys(this.CONFIG.shiftInfo).forEach(shiftKey => {
+                    const info = this.CONFIG.shiftInfo[shiftKey];
+                    const colorClass = info.colorClass || 'bg-zinc-700 text-white';
+
+                    shiftDetailsHtml += `
+                        <div class="flex items-center space-x-2 p-2 ${colorClass} rounded border border-zinc-600">
+                            <span class="text-xs">${info.abbr || shiftKey}: ${info.time}</span>
+                        </div>`;
+                });
+
+                const finalHtml = shiftDetailsHtml + `
+                            </div>
+                            <div class="mt-4 p-3 bg-blue-900 bg-opacity-30 rounded border-l-4 border-blue-400">
+                                <p class="text-xs text-blue-200">
+                                    <strong>Not:</strong> 02.03.25 tarihinde paylaşılan e-posta temel alınarak düzenlenmiştir.
+                                    8,5 saat üzerinden hesaplamalar yapılmıştır. Raporlar ve revizeler dahil değildir.
+                                </p>
+                            </div>
+                        </div>
+                    </div>`;
+
+                this.DOM.statisticsContent.innerHTML = finalHtml;
+                this.toggleModal(true);
+            },
+
+            // Tüm Personel Vardiya Tablosu
+            showAllPersonnelShifts() {
+                const year = this.state.currentDate.getFullYear();
+                const month = this.state.currentDate.getMonth();
+                const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+                let tableHtml = `
+                    <div class="overflow-x-auto max-h-[70vh]">
+                        <table class="modal-table w-full">
+                            <thead>
+                                <tr>
+                                    <th class="personnel-name">Personel</th>`;
+
+                for (let i = 1; i <= daysInMonth; i++) {
+                    const dayDate = new Date(year, month, i);
+                    const dayName = this.CONFIG.weekdays[dayDate.getDay() === 0 ? 6 : dayDate.getDay() - 1];
+                    tableHtml += `<th><div class="text-xs">${i}</div><div class="text-[10px] text-gray-400">${dayName}</div></th>`;
+                }
+
+                tableHtml += `</tr></thead><tbody>`;
+
+                Object.keys(this.CONFIG.usersData).forEach(userId => {
+                    const user = this.CONFIG.usersData[userId];
+                    const highlightClass = userId === this.state.selectedUser ? 'highlighted-row' : '';
+                    tableHtml += `<tr class="${highlightClass}">
+                        <td class="personnel-name">${user.name}</td>`;
+
+                    for (let i = 1; i <= daysInMonth; i++) {
+                        const shift = user.shifts[i.toString()] || '';
+                        const shiftType = shift.split('/')[0].trim();
+                        const shiftInfo = this.CONFIG.shiftInfo[shiftType];
+                        const shiftAbbr = shiftInfo?.abbr || '';
+                        const colorClass = shiftInfo?.colorClass || 'bg-gray-800 text-gray-400';
+
+                        tableHtml += `<td class="${colorClass} text-[10px] font-medium">${shiftAbbr}</td>`;
+                    }
+                    tableHtml += `</tr>`;
+                });
+
+                tableHtml += `</tbody></table></div>`;
+
+                this.DOM.modalTitle.textContent = `${this.CONFIG.months[month]} ${year} Vardiya Tablosu`;
+                this.DOM.statisticsContent.innerHTML = tableHtml;
+                this.toggleModal(true);
+            },
+
+            // Kullanıcı Seçeneklerini Doldur
+            populateUserSelect() {
+                for (const userId in this.CONFIG.usersData) {
+                    const user = this.CONFIG.usersData[userId];
+                    const option = document.createElement('option');
+                    option.value = userId;
+                    option.textContent = user.name;
+                    this.DOM.userSelect.appendChild(option);
+                }
+            }
+        };
+
+        // Uygulamayı Başlat
+        document.addEventListener('DOMContentLoaded', () => ShiftCalendarApp.init());
+    </script>
+</body>
+</html>
